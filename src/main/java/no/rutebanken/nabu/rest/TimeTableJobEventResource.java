@@ -36,6 +36,7 @@ import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
 
+import static no.rutebanken.nabu.domain.event.TimeTableAction.IMPORT;
 import static no.rutebanken.nabu.helper.organisation.APIAuthorizationConstants.READ_ROUTE_DATA;
 import static no.rutebanken.nabu.rest.mapper.EnumMapper.convertEnums;
 import static org.rutebanken.helper.organisation.AuthorizationConstants.ROLE_ROUTE_DATA_ADMIN;
@@ -52,6 +53,11 @@ public class TimeTableJobEventResource {
     private static final Logger logger = LoggerFactory.getLogger(TimeTableJobEventResource.class);
 
     private static final String STATUS_JOB_TYPE = JobEvent.JobDomain.TIMETABLE.name();
+
+    private static final String IMPORT_UTTU_ACTION = "IMPORT_UTTU";
+
+    private static final Set<JobStatus.State> RUNNING_OR_OK_STATES = EnumSet.of(JobStatus.State.PENDING, JobStatus.State.STARTED,
+            JobStatus.State.OK);
 
     private final EventService eventService;
 
@@ -240,12 +246,14 @@ public class TimeTableJobEventResource {
             if(!agg.getEvents().isEmpty()) {
                 JobStatusEvent event = agg.getEvents().getLast();
                 agg.setLastEvent(event.date);
-                agg.setEndStatus(event.state);
+                List<JobStatusEvent> nonFaresEvents = agg.getEvents().stream().filter(e -> !isFaresImport(e)).toList();
+                JobStatusEvent lastNonFaresEvent = nonFaresEvents.isEmpty() ? event : nonFaresEvents.getLast();
+                agg.setEndStatus(endStatusOf(agg.getEvents()));
                 long durationMillis = agg.getLastEvent().getTime() - agg.getFirstEvent().getTime();
                 agg.setDurationMillis(durationMillis);
-                agg.setFlexible(event.getFlexible());
+                agg.setFlexible(lastNonFaresEvent.getFlexible());
 
-                List<JobStatusEvent> importEvents = agg.getEvents()
+                List<JobStatusEvent> importEvents = nonFaresEvents
                         .stream().filter(e -> e.action.contains("IMPORT")).toList();
                 if (!importEvents.isEmpty()){
                     agg.setType(importEvents.getLast().type);
@@ -279,6 +287,33 @@ public class TimeTableJobEventResource {
         }
 
         return list;
+    }
+
+    private static boolean isFaresImport(JobStatusEvent event) {
+        return JobStatusEvent.IMPORT_FARES_ACTION.equals(event.action);
+    }
+
+    private static boolean isSubImport(JobStatusEvent event, boolean importedByChouette) {
+        return isFaresImport(event) || (importedByChouette && IMPORT_UTTU_ACTION.equals(event.action));
+    }
+
+    static JobStatus.State endStatusOf(List<JobStatusEvent> events) {
+        boolean importedByChouette = events.stream().anyMatch(e -> IMPORT.name().equals(e.action));
+        List<JobStatusEvent> stepEvents = events.stream().filter(e -> !isSubImport(e, importedByChouette)).toList();
+        JobStatus.State stepsStatus = (stepEvents.isEmpty() ? events : stepEvents).getLast().state;
+        if (stepEvents.isEmpty() || stepsStatus != JobStatus.State.OK) {
+            return stepsStatus;
+        }
+
+        Map<String, JobStatus.State> subImportsStatus = new LinkedHashMap<>();
+        events.stream().filter(e -> isSubImport(e, importedByChouette)).forEach(e -> subImportsStatus.put(e.action, e.state));
+        if (subImportsStatus.values().stream().anyMatch(state -> !RUNNING_OR_OK_STATES.contains(state))) {
+            return JobStatus.State.FAILED;
+        }
+        if (subImportsStatus.values().stream().anyMatch(state -> state != JobStatus.State.OK)) {
+            return JobStatus.State.STARTED;
+        }
+        return JobStatus.State.OK;
     }
 
     @DELETE

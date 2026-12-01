@@ -315,6 +315,21 @@ class TimeTableJobEventResourceTest extends BaseIntegrationTest {
         assertThat(jobEvents5).hasSize(36);
     }
 
+    @Test
+    void testListStatusReturnsTheFaresImportEventsWhenNoChouetteJobIdIsAsked() {
+        Instant t0 = Instant.now().minusSeconds(60);
+        createJobEvent(JobEvent.JobDomain.TIMETABLE.toString(), "ref", t0, "fares", JobState.OK, IMPORT.toString(), 2L, "gtfs.zip", "10", "GTFS");
+        createJobEvent(JobEvent.JobDomain.TIMETABLE.toString(), "ref", t0.plusMillis(1), "fares", JobState.FAILED, "IMPORT_FARES", 2L, "gtfs.zip", "7", "GTFS");
+
+        List<JobStatus> listStatus = new TimeTableJobEventResource(eventService, providerRepository)
+                .listStatus(null, null, null, List.of(), List.of(), List.of(), List.of(), null, false, null);
+
+        JobStatus status = listStatus.stream().filter(s -> "fares".equals(s.getCorrelationId())).findFirst().orElseThrow();
+        assertThat(status.getEvents()).extracting(e -> e.action).containsExactly(IMPORT.toString(), "IMPORT_FARES");
+        assertThat(status.getEvents().get(1).getFaresJobId()).isEqualTo(7L);
+        assertThat(status.getEndStatus()).isEqualTo(JobStatus.State.FAILED);
+    }
+
     void createJobEvent(String domain, String referential, Instant instant, String correlationId, JobState state, String action, Long providerId, String name, String externalId, String type){
         JobEvent jobEvent = new JobEvent();
         jobEvent.setDomain(domain);
