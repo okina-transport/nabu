@@ -31,6 +31,8 @@ public class JobStatusEvent {
 
     private static final String GTFS_FULL_FLEX_TYPE = "GTFS_FULL_FLEX";
 
+    public static final String IMPORT_FARES_ACTION = "IMPORT_FARES";
+
     @JsonProperty("state")
     public State state;
 
@@ -45,6 +47,9 @@ public class JobStatusEvent {
 
     @JsonProperty("uttuJobId")
     public Long uttuJobId;
+
+    @JsonProperty("faresJobId")
+    public Long faresJobId;
 
     @JsonProperty("referential")
     public String referential;
@@ -67,9 +72,11 @@ public class JobStatusEvent {
     public static JobStatusEvent createFromJobEvent(JobEvent e) {
         Long externalId = e.getExternalId() == null ? null : Long.parseLong(e.getExternalId());
         boolean fullFlex = GTFS_FULL_FLEX_TYPE.equals(e.getType());
-        Long chouetteId = fullFlex ? null : externalId;
-        Long uttuId = fullFlex ? externalId : null;
+        boolean faresImport = IMPORT_FARES_ACTION.equals(e.getAction());
+        Long chouetteId = fullFlex || faresImport ? null : externalId;
+        Long uttuId = fullFlex && !faresImport ? externalId : null;
+        Long faresId = faresImport ? externalId : null;
         return new JobStatusEvent(State.valueOf(e.getState().name()), Date.from(e.getEventTime()), e.getAction(),
-                chouetteId, uttuId, e.getReferential(), e.getType(), e.getName(), e.getDescription(), e.getLugStatus(), e.isFlexible());
+                chouetteId, uttuId, faresId, e.getReferential(), e.getType(), e.getName(), e.getDescription(), e.getLugStatus(), e.isFlexible());
     }
 }
