@@ -21,11 +21,12 @@ import com.fasterxml.jackson.annotation.JsonRootName;
 import lombok.Getter;
 import lombok.Setter;
 import no.rutebanken.nabu.domain.event.ActionType;
-import org.apache.commons.lang3.StringUtils;
+import no.rutebanken.nabu.domain.event.TimeTableAction;
 
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Set;
 
 import static no.rutebanken.nabu.domain.event.TimeTableAction.*;
 
@@ -33,6 +34,19 @@ import static no.rutebanken.nabu.domain.event.TimeTableAction.*;
 @Getter
 @Setter
 public class JobStatus {
+
+    private static final Set<String> IMPORTER_ACTIONS = Set.of(
+            TimeTableAction.FILE_TRANSFER.toString(),
+            TimeTableAction.FILE_CLASSIFICATION.toString(),
+            TimeTableAction.IMPORT.toString()
+    );
+
+    private static final Set<String> EXPORTER_ACTIONS = Set.of(
+            EXPORT.toString(),
+            EXPORT_NETEX.toString(),
+            EXPORT_CONCERTO.toString(),
+            EXPORT_TO_CONSUMER.toString()
+    );
 
     public enum State {
         PENDING, STARTED, TIMEOUT, FAILED, OK, DUPLICATE, CANCELLED
@@ -80,16 +94,9 @@ public class JobStatus {
 
     @JsonIgnore
     public ActionType getActionType() {
-
-        if (events.stream().anyMatch(event -> StringUtils.equals(event.action, FILE_TRANSFER.toString())) ||
-                events.stream().anyMatch(event -> StringUtils.equals(event.action, FILE_CLASSIFICATION.toString())) ||
-                events.stream().anyMatch(event -> StringUtils.equals(event.action, IMPORT.toString()))) {
+        if (events.stream().anyMatch(event -> IMPORTER_ACTIONS.contains(event.action))) {
             return ActionType.IMPORTER;
-        } else if (
-                        events.stream().anyMatch(event -> StringUtils.equals(event.action, EXPORT_NETEX.toString())) ||
-                        events.stream().anyMatch(event -> StringUtils.equals(event.action, EXPORT.toString())) ||
-                        events.stream().anyMatch(event -> StringUtils.equals(event.action, EXPORT_CONCERTO.toString()))
-        ) {
+        } else if (events.stream().anyMatch(event -> EXPORTER_ACTIONS.contains(event.action))) {
             return ActionType.EXPORTER;
         }
         return ActionType.VALIDATOR;
