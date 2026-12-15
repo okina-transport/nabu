@@ -43,6 +43,8 @@ public class EventService {
 
     private static final Logger logger = LoggerFactory.getLogger(EventService.class);
     public static final int MAX_DELETE_BATCH_SIZE = 10_000;
+    public static final String TH_SM_GENERATION = "TH_SM_GENERATION";
+    public static final String TH_SM_INTEGRATION = "TH_SM_INTEGRATION";
 
     private final EventRepository eventRepository;
 
@@ -97,6 +99,8 @@ public class EventService {
         jobEventsMap.put(TimeTableAction.EXPORT + "-neptune",
                 eventRepository.getJobEventsByActionAndType(TimeTableAction.EXPORT.toString(), "neptune"));
         jobEventsMap.put(TimeTableAction.EXPORT_NETEX.toString(), eventRepository.getJobEventsByActionAndType(TimeTableAction.EXPORT_NETEX.toString(), null));
+        jobEventsMap.put(TH_SM_GENERATION, eventRepository.getJobEventsByActionAndType(TH_SM_GENERATION, null));
+        jobEventsMap.put(TH_SM_INTEGRATION, eventRepository.getJobEventsByActionAndType(TH_SM_INTEGRATION, null));
 
         List<Long> idsEventToDelete = new ArrayList<>();
 
