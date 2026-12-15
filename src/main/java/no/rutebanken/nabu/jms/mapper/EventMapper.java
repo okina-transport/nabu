@@ -15,12 +15,15 @@
 
 package no.rutebanken.nabu.jms.mapper;
 
+import lombok.extern.slf4j.Slf4j;
 import no.rutebanken.nabu.domain.event.CrudEvent;
 import no.rutebanken.nabu.domain.event.JobEvent;
 import no.rutebanken.nabu.jms.dto.CrudEventDTO;
 import no.rutebanken.nabu.jms.dto.JobEventDTO;
+import org.apache.commons.lang3.StringUtils;
 import org.wololo.jts2geojson.GeoJSONReader;
 
+@Slf4j
 public class EventMapper {
 
     public CrudEvent toCrudEvent(CrudEventDTO dto) {
@@ -66,8 +69,23 @@ public class EventMapper {
         event.setDescription(dto.getDescription());
         event.setType(dto.getType());
         event.setLugStatus(dto.getLugStatus());
+        event.setTriggerOrigin(triggerOrigin(dto));
+        event.setMetrics(dto.getMetrics());
         event.setFlexible(dto.getFlexible());
 
         return event;
+    }
+
+    /**
+     * Truncated to the column width: a wider value would make the insert fail and the event be lost.
+     */
+    private static String triggerOrigin(JobEventDTO dto) {
+        String triggerOrigin = dto.getTriggerOrigin();
+        if (StringUtils.length(triggerOrigin) > JobEvent.TRIGGER_ORIGIN_MAX_LENGTH) {
+            log.warn("Trigger origin of job event {} longer than {} characters, truncated: {}",
+                    dto.getCorrelationId(), JobEvent.TRIGGER_ORIGIN_MAX_LENGTH, triggerOrigin);
+            return StringUtils.truncate(triggerOrigin, JobEvent.TRIGGER_ORIGIN_MAX_LENGTH);
+        }
+        return triggerOrigin;
     }
 }

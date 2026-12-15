@@ -15,8 +15,9 @@
 
 package no.rutebanken.nabu.jms;
 
-import no.rutebanken.nabu.domain.event.Event;
+import no.rutebanken.nabu.domain.event.JobEvent;
 import no.rutebanken.nabu.event.EventService;
+import no.rutebanken.nabu.event.ThSmJobEventService;
 import no.rutebanken.nabu.jms.dto.JobEventDTO;
 import no.rutebanken.nabu.jms.mapper.EventMapper;
 import org.slf4j.Logger;
@@ -33,8 +34,11 @@ public class JobEventListener {
 
     private final EventMapper eventMapper;
 
-    public JobEventListener(EventService eventService) {
+    private final ThSmJobEventService thSmJobEventService;
+
+    public JobEventListener(EventService eventService, ThSmJobEventService thSmJobEventService) {
         this.eventService = eventService;
+        this.thSmJobEventService = thSmJobEventService;
         eventMapper = new EventMapper();
     }
 
@@ -42,7 +46,8 @@ public class JobEventListener {
     public void processMessage(String content) {
         JobEventDTO dto = JobEventDTO.fromString(content);
 
-        Event event = eventMapper.toJobEvent(dto);
+        JobEvent event = eventMapper.toJobEvent(dto);
+        thSmJobEventService.resolveProviderId(event);
         LOGGER.info("Received job event: {}", event);
         eventService.addEvent(event);
     }

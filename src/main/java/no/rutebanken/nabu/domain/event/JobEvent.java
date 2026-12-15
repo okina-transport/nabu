@@ -15,9 +15,13 @@
 
 package no.rutebanken.nabu.domain.event;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
 import jakarta.validation.constraints.NotNull;
+import lombok.Getter;
+import lombok.Setter;
+
 import java.time.Instant;
 
 /**
@@ -29,20 +33,44 @@ public class JobEvent extends Event {
 
     public enum JobDomain {TIMETABLE, GEOCODER, GRAPH, TIAMAT, TIMETABLE_PUBLISH}
 
+    /**
+     * Width of the event.trigger_origin column (V7 migration).
+     */
+    public static final int TRIGGER_ORIGIN_MAX_LENGTH = 32;
+
+    @Getter
+    @Setter
     @NotNull
     private JobState state;
 
+    @Getter
     @NotNull
     private String domain;
 
+    @Setter
+    @Getter
     private Long providerId;
 
+    @Setter
+    @Getter
     private String referential;
 
+    @Setter
+    @Getter
     private String lugStatus;
 
+    @Setter
     private Boolean flexible;
 
+    @Setter
+    @Getter
+    @Column(length = TRIGGER_ORIGIN_MAX_LENGTH)
+    private String triggerOrigin;
+
+    @Setter
+    @Getter
+    @Column(columnDefinition = "text")
+    private String metrics;
 
     public JobEvent() {
     }
@@ -59,10 +87,6 @@ public class JobEvent extends Event {
         this.setExternalId(externalId);
     }
 
-    public String getDomain() {
-        return domain;
-    }
-
     public void setDomain(JobDomain domain) {
         this.domain = domain == null ? null : domain.name();
     }
@@ -71,49 +95,11 @@ public class JobEvent extends Event {
         this.domain = domain;
     }
 
-    public JobState getState() {
-        return state;
-    }
-
-    public void setState(JobState state) {
-        this.state = state;
-    }
-
-    public Long getProviderId() {
-        return providerId;
-    }
-
-    public void setProviderId(Long providerId) {
-        this.providerId = providerId;
-    }
-
-    public String getReferential() {
-        return referential;
-    }
-
-    public void setReferential(String referential) {
-        this.referential = referential;
-    }
-
-    public String getLugStatus() { return lugStatus; }
-
-    public void setLugStatus(String lugStatus) { this.lugStatus = lugStatus; }
-
     public Boolean isFlexible() { return flexible; }
-
-    public void setFlexible(Boolean flex) {
-        this.flexible = flex;
-    }
-
 
     public static JobEventBuilder builder() {
         return new JobEventBuilder();
     }
-
-
-
-
-
 
     public static class JobEventBuilder extends EventBuilder<JobEvent> {
 
@@ -156,6 +142,16 @@ public class JobEvent extends Event {
             return this;
         }
 
+        public JobEventBuilder triggerOrigin(String triggerOrigin) {
+            event.triggerOrigin = triggerOrigin;
+            return this;
+        }
+
+        public JobEventBuilder metrics(String metrics) {
+            event.metrics = metrics;
+            return this;
+        }
+
     }
 
     @Override
@@ -173,6 +169,8 @@ public class JobEvent extends Event {
                        ", username='" + getUsername() + '\'' +
                        ", lugStatus='" + getLugStatus() + '\'' +
                        ", flexible='" + isFlexible() + '\'' +
+                       ", triggerOrigin='" + triggerOrigin + '\'' +
+                       ", metrics='" + metrics + '\'' +
                        '}';
     }
 }
