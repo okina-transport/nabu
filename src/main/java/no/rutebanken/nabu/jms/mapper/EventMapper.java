@@ -66,6 +66,8 @@ public class EventMapper {
         event.setDescription(dto.getDescription());
         event.setType(dto.getType());
         event.setLugStatus(dto.getLugStatus());
+        event.setTriggerOrigin(dto.getTriggerOrigin());
+        event.setMetrics(dto.getMetrics());
         event.setFlexible(dto.getFlexible());
 
         return event;
