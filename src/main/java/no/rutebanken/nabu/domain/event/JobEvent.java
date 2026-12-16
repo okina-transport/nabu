@@ -15,6 +15,7 @@
 
 package no.rutebanken.nabu.domain.event;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
 import jakarta.validation.constraints.NotNull;
@@ -43,6 +44,10 @@ public class JobEvent extends Event {
 
     private Boolean flexible;
 
+    private String triggerOrigin;
+
+    @Column(columnDefinition = "text")
+    private String metrics;
 
     public JobEvent() {
     }
@@ -106,6 +111,22 @@ public class JobEvent extends Event {
     }
 
 
+    public String getTriggerOrigin() {
+        return triggerOrigin;
+    }
+
+    public void setTriggerOrigin(String triggerOrigin) {
+        this.triggerOrigin = triggerOrigin;
+    }
+
+    public String getMetrics() {
+        return metrics;
+    }
+
+    public void setMetrics(String metrics) {
+        this.metrics = metrics;
+    }
+
     public static JobEventBuilder builder() {
         return new JobEventBuilder();
     }
@@ -156,6 +177,16 @@ public class JobEvent extends Event {
             return this;
         }
 
+        public JobEventBuilder triggerOrigin(String triggerOrigin) {
+            event.triggerOrigin = triggerOrigin;
+            return this;
+        }
+
+        public JobEventBuilder metrics(String metrics) {
+            event.metrics = metrics;
+            return this;
+        }
+
     }
 
     @Override
@@ -173,6 +204,8 @@ public class JobEvent extends Event {
                        ", username='" + getUsername() + '\'' +
                        ", lugStatus='" + getLugStatus() + '\'' +
                        ", flexible='" + isFlexible() + '\'' +
+                       ", triggerOrigin='" + triggerOrigin + '\'' +
+                       ", metrics='" + metrics + '\'' +
                        '}';
     }
 }

@@ -24,6 +24,7 @@ import no.rutebanken.nabu.event.EventService;
 import no.rutebanken.nabu.provider.ProviderRepository;
 import no.rutebanken.nabu.repository.EventRepository;
 import no.rutebanken.nabu.rest.domain.JobStatus;
+import no.rutebanken.nabu.rest.mapper.JobStatusMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -65,7 +66,7 @@ class TimeTableJobEventResourceTest extends BaseIntegrationTest {
         rawEvents.add(new JobEvent(JobEvent.JobDomain.TIMETABLE.toString(), "filename1", 2L, "2", IMPORT.toString(), JobState.FAILED, "a", t0.plusMillis(3), "ost", null, false));
 
 
-        List<JobStatus> listStatus = new TimeTableJobEventResource(eventService, providerRepository).convert(rawEvents, null, false);
+        List<JobStatus> listStatus = JobStatusMapper.convert(rawEvents, null, false);
 
         assertThat(listStatus).isNotEmpty().hasSize(2);
 
@@ -125,7 +126,7 @@ class TimeTableJobEventResourceTest extends BaseIntegrationTest {
         jobEvent.setType("ARRET");
         rawEvents.add(jobEvent);
 
-        List<JobStatus> listStatus = new TimeTableJobEventResource(eventService, providerRepository).convert(rawEvents, null, false);
+        List<JobStatus> listStatus = JobStatusMapper.convert(rawEvents, null, false);
 
         // assert
         assertThat(listStatus).isNotEmpty().hasSize(3);
@@ -147,7 +148,7 @@ class TimeTableJobEventResourceTest extends BaseIntegrationTest {
         rawEvents.add(new JobEvent(JobEvent.JobDomain.TIMETABLE.toString(), "filename1", 2L, null, EXPORT.toString(), JobState.PENDING, "a", t0.plusMillis(1), "ost", null, false));
         rawEvents.add(new JobEvent(JobEvent.JobDomain.TIMETABLE.toString(), "filename1", 2L, "1", EXPORT.toString(), JobState.OK, "a", t0.plusMillis(2), "ost", null, false));
 
-        List<JobStatus> listStatus = new TimeTableJobEventResource(eventService, providerRepository).convert(rawEvents, ActionType.IMPORTER, true);
+        List<JobStatus> listStatus = JobStatusMapper.convert(rawEvents, ActionType.IMPORTER, true);
 
         assertThat(listStatus).isEmpty();
     }
@@ -161,7 +162,7 @@ class TimeTableJobEventResourceTest extends BaseIntegrationTest {
         rawEvents.add(new JobEvent(JobEvent.JobDomain.TIMETABLE.toString(), "filename2", 2L, null, EXPORT.toString(), JobState.OK, "b", t0.plusMillis(2), "ost", null, false));
         rawEvents.add(new JobEvent(JobEvent.JobDomain.TIMETABLE.toString(), "filename3", 2L, null, IMPORT.toString(), JobState.OK, "c", t0.plusMillis(3), "ost", null, false));
 
-        List<JobStatus> listStatus = new TimeTableJobEventResource(eventService, providerRepository).convert(rawEvents, ActionType.IMPORTER, true);
+        List<JobStatus> listStatus = JobStatusMapper.convert(rawEvents, ActionType.IMPORTER, true);
 
         assertThat(listStatus).hasSize(1);
         assertThat(listStatus.getFirst().getCorrelationId()).isEqualTo("c");
@@ -313,6 +314,23 @@ class TimeTableJobEventResourceTest extends BaseIntegrationTest {
         List<Event> jobEvents5 = eventRepository.findAll();
 
         assertThat(jobEvents5).hasSize(36);
+    }
+
+    @Test
+    void testDeleteThSmEvents() {
+        // per TH SM action: 12 jobs (keep 10), 3 of them older than keepDays -> 2 deleted
+        eventRepository.deleteAll();
+        for (String action : List.of("TH_SM_GENERATION", "TH_SM_INTEGRATION")) {
+            for (int i = 0; i < 12; i++) {
+                Instant time = Instant.now().minus(i < 3 ? 61 : 59, ChronoUnit.DAYS);
+                createJobEvent(JobEvent.JobDomain.TIMETABLE.toString(), "tec", time, action + "-" + i, JobState.OK, action, 1L, null, null, null);
+            }
+        }
+
+        eventService.clearByDaysOrNumberEvents(60, 10);
+
+        assertThat(eventRepository.findAll()).hasSize(20)
+                .extracting(Event::getAction).containsOnly("TH_SM_GENERATION", "TH_SM_INTEGRATION");
     }
 
     @Test
