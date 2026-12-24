@@ -88,12 +88,6 @@ public class JobStatus {
     @JsonProperty("flexible")
     private Boolean flexible;
 
-    @JsonProperty("triggerOrigin")
-    private String triggerOrigin;
-
-    @JsonProperty("metrics")
-    private String metrics;
-
     public void addEvent(JobStatusEvent event) {
         events.add(event);
     }

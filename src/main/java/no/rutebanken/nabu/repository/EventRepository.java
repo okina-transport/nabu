@@ -32,12 +32,6 @@ public interface EventRepository extends JpaRepository<Event, Long> {
 
     List<JobEvent> getLatestTimetableFileTransfer(Long providerId);
 
-    List<JobEvent> findTimetableJobEventsByReferential(String referential, List<String> actions, Instant from, int limit);
-
-    List<JobEvent> findLatestTimetableJobEventsPerReferential(List<String> actions);
-
-    List<JobEvent> findJobEventsByCorrelationId(String correlationId);
-
 
     List<CrudEvent> findCrudEvents(CrudEventSearch search);
 

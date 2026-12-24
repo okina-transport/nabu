@@ -17,14 +17,10 @@ package no.rutebanken.nabu.jms;
 
 import no.rutebanken.nabu.BaseIntegrationTest;
 import no.rutebanken.nabu.domain.SystemJobStatus;
-import no.rutebanken.nabu.domain.event.Event;
 import no.rutebanken.nabu.domain.event.JobEvent;
 import no.rutebanken.nabu.domain.event.JobState;
 import no.rutebanken.nabu.event.user.UserRepository;
 import no.rutebanken.nabu.jms.dto.JobEventDTO;
-import no.rutebanken.nabu.provider.ProviderRepository;
-import no.rutebanken.nabu.provider.model.ChouetteInfo;
-import no.rutebanken.nabu.provider.model.Provider;
 import no.rutebanken.nabu.repository.EventRepository;
 import no.rutebanken.nabu.repository.SystemJobStatusRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,7 +31,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
@@ -53,9 +48,6 @@ class JobStatusListenerIntegrationTest extends BaseIntegrationTest {
 
     @MockitoBean
     private UserRepository userRepositoryMock;
-
-    @MockitoBean
-    private ProviderRepository providerRepositoryMock;
 
 
     @BeforeEach
@@ -92,66 +84,6 @@ class JobStatusListenerIntegrationTest extends BaseIntegrationTest {
 
         assertThat(eventRepository.findAll(Example.of(queryEvent))).hasSize(4);
 
-    }
-
-    @Test
-    void jobEventWithoutProviderIdResolvesProviderIdFromReferential() {
-        ChouetteInfo chouetteInfo = new ChouetteInfo();
-        chouetteInfo.referential = "tec";
-        when(providerRepositoryMock.getProviders()).thenReturn(List.of(new Provider(5L, "TEC", chouetteInfo)));
-
-        JobEventDTO dto = createEvent(JobState.OK, Instant.now());
-        dto.setDomain(JobEvent.JobDomain.TIMETABLE.name());
-        dto.setAction("TH_SM_INTEGRATION");
-        dto.setCorrelationId("th-sm-integration-1");
-        dto.setReferential("TEC");
-        dto.setTriggerOrigin("CRON");
-        dto.setMetrics("{\"rowsRead\":10,\"skippedRealtime\":2,\"messagesSent\":8}");
-        eventListener.processMessage(toJson(dto));
-
-        JobEvent queryEvent = JobEvent.builder().correlationId("th-sm-integration-1").build();
-        queryEvent.setRegisteredTime(null);
-        List<Event> stored = eventRepository.findAll(Example.of(queryEvent));
-        assertThat(stored).hasSize(1);
-        JobEvent event = (JobEvent) stored.getFirst();
-        assertThat(event.getProviderId()).isEqualTo(5L);
-        assertThat(event.getTriggerOrigin()).isEqualTo("CRON");
-        assertThat(event.getMetrics()).isEqualTo(dto.getMetrics());
-    }
-
-    @Test
-    void jobEventWithUnknownReferentialKeepsNullProviderId() {
-        when(providerRepositoryMock.getProviders()).thenReturn(List.of());
-
-        JobEventDTO dto = createEvent(JobState.OK, Instant.now());
-        dto.setAction("TH_SM_INTEGRATION");
-        dto.setCorrelationId("th-sm-integration-2");
-        dto.setReferential("unknown");
-        eventListener.processMessage(toJson(dto));
-
-        JobEvent queryEvent = JobEvent.builder().correlationId("th-sm-integration-2").build();
-        queryEvent.setRegisteredTime(null);
-        List<Event> stored = eventRepository.findAll(Example.of(queryEvent));
-        assertThat(stored).hasSize(1);
-        assertThat(((JobEvent) stored.getFirst()).getProviderId()).isNull();
-    }
-
-    @Test
-    void jobEventOtherThanThSmIntegrationDoesNotResolveProviderId() {
-        ChouetteInfo chouetteInfo = new ChouetteInfo();
-        chouetteInfo.referential = "tec";
-        when(providerRepositoryMock.getProviders()).thenReturn(List.of(new Provider(5L, "TEC", chouetteInfo)));
-
-        JobEventDTO dto = createEvent(JobState.OK, Instant.now());
-        dto.setCorrelationId("other-action-1");
-        dto.setReferential("tec");
-        eventListener.processMessage(toJson(dto));
-
-        JobEvent queryEvent = JobEvent.builder().correlationId("other-action-1").build();
-        queryEvent.setRegisteredTime(null);
-        List<Event> stored = eventRepository.findAll(Example.of(queryEvent));
-        assertThat(stored).hasSize(1);
-        assertThat(((JobEvent) stored.getFirst()).getProviderId()).isNull();
     }
 
     protected void assertSystemJobStatus(JobEventDTO jobEvent) {

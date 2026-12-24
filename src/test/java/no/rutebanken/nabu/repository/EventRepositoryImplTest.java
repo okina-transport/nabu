@@ -15,7 +15,6 @@
 
 package no.rutebanken.nabu.repository;
 
-import jakarta.persistence.EntityManager;
 import no.rutebanken.nabu.BaseIntegrationTest;
 import no.rutebanken.nabu.domain.event.*;
 import org.junit.jupiter.api.Test;
@@ -36,9 +35,6 @@ class EventRepositoryImplTest extends BaseIntegrationTest {
     @Autowired
     EventRepositoryImpl repository;
 
-    @Autowired
-    EntityManager entityManager;
-
     private final Instant now = Instant.now();
 
     @Test
@@ -46,20 +42,6 @@ class EventRepositoryImplTest extends BaseIntegrationTest {
         JobEvent input = new JobEvent(JobEvent.JobDomain.TIMETABLE.toString(), "00013-gtfs.zip", 2L, "1", TimeTableAction.IMPORT.toString(), JobState.OK, "1234567", now, "ost", null, false);
 
         assertDoesNotThrow(() -> repository.save(input));
-    }
-
-    @Test
-    void testTriggerOriginAndMetricsArePersisted() {
-        String metrics = "{\"rowCount\":159944,\"durationMs\":4200,\"error\":\"" + "x".repeat(300) + "\"}";
-        JobEvent input = JobEvent.builder().domain(JobEvent.JobDomain.TIMETABLE).referential("tec").state(JobState.OK)
-                .triggerOrigin("ISHTAR").metrics(metrics)
-                .action("TH_SM_GENERATION").correlationId("th-sm-1").eventTime(now).build();
-        Long pk = repository.saveAndFlush(input).getPk();
-        entityManager.clear();
-
-        JobEvent stored = (JobEvent) repository.findById(pk).orElseThrow();
-        assertThat(stored.getTriggerOrigin()).isEqualTo("ISHTAR");
-        assertThat(stored.getMetrics()).isEqualTo(metrics);
     }
 
     @Test

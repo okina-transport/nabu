@@ -57,10 +57,6 @@ public class JobEventDTO {
 
     private Boolean flexible;
 
-    private String triggerOrigin;
-
-    private String metrics;
-
     public static JobEventDTO fromString(String string) {
         try {
             ObjectMapper mapper = new ObjectMapper();

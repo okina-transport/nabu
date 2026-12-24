@@ -48,7 +48,6 @@ public class JerseyConfig {
             register(CorsResponseFilter.class);
 
             register(TimeTableJobEventResource.class);
-            register(ThSmJobEventResource.class);
             register(AdminSummaryResource.class);
             register(LatestUploadResource.class);
             register(NotificationResource.class);

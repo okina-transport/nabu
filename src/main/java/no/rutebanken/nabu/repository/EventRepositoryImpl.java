@@ -201,49 +201,6 @@ public class EventRepositoryImpl extends SimpleJpaRepository<Event, Long> implem
     }
 
     @Override
-    public List<JobEvent> findTimetableJobEventsByReferential(String referential, List<String> actions, Instant from, int limit) {
-        StringBuilder sb = new StringBuilder("select s.correlationId from JobEvent s where s.domain=:domain and s.action in (:actions)");
-        Map<String, Object> params = new HashMap<>();
-        params.put("domain", JobEvent.JobDomain.TIMETABLE.toString());
-        params.put("actions", actions);
-        if (StringUtils.isNotEmpty(referential)) {
-            params.put("referential", referential);
-            sb.append(" and s.referential=:referential");
-        }
-        if (from != null) {
-            params.put("from", from);
-            sb.append(" and s.eventTime>=:from");
-        }
-        sb.append(" group by s.correlationId order by min(s.eventTime) desc");
-        TypedQuery<String> correlationIdQuery = entityManager.createQuery(sb.toString(), String.class);
-        params.forEach(correlationIdQuery::setParameter);
-        List<String> correlationIds = correlationIdQuery.setMaxResults(limit).getResultList();
-        if (correlationIds.isEmpty()) {
-            return List.of();
-        }
-        return entityManager.createQuery("SELECT e FROM JobEvent e WHERE e.correlationId in (:correlationIds) ORDER by e.eventTime desc", JobEvent.class)
-                .setParameter("correlationIds", correlationIds)
-                .getResultList();
-    }
-
-    @Override
-    public List<JobEvent> findLatestTimetableJobEventsPerReferential(List<String> actions) {
-        return entityManager.createQuery("SELECT sf FROM JobEvent sf WHERE sf.correlationId in " +
-                        "(select s.correlationId from JobEvent s where s.domain=:domain and s.action in (:actions) and s.eventTime=" +
-                        "(select max(s2.eventTime) from JobEvent s2 where s2.domain=:domain and s2.action=s.action and s2.referential=s.referential))", JobEvent.class)
-                .setParameter("domain", JobEvent.JobDomain.TIMETABLE.toString())
-                .setParameter("actions", actions)
-                .getResultList();
-    }
-
-    @Override
-    public List<JobEvent> findJobEventsByCorrelationId(String correlationId) {
-        return entityManager.createQuery("SELECT e FROM JobEvent e WHERE e.correlationId=:correlationId ORDER by e.eventTime", JobEvent.class)
-                .setParameter("correlationId", correlationId)
-                .getResultList();
-    }
-
-    @Override
     public void clearAll(String domain) {
         this.entityManager.createQuery("delete from JobEvent je where je.domain=:domain").setParameter("domain", domain).executeUpdate();
     }
