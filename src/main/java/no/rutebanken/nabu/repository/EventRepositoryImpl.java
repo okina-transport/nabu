@@ -89,7 +89,7 @@ public class EventRepositoryImpl extends SimpleJpaRepository<Event, Long> implem
         sb.append(") ORDER by sf.correlationId, sf.eventTime");
         TypedQuery<JobEvent> query = entityManager.createQuery(sb.toString(), JobEvent.class);
         params.put("domain", JobEvent.JobDomain.TIMETABLE.toString());
-        params.forEach((param, value) -> query.setParameter(param, value));
+        params.forEach(query::setParameter);
 
         return query.getResultList();
     }
@@ -135,7 +135,7 @@ public class EventRepositoryImpl extends SimpleJpaRepository<Event, Long> implem
 
         sb.append(" ORDER by e.eventTime");
         TypedQuery<CrudEvent> query = entityManager.createQuery(sb.toString(), CrudEvent.class);
-        params.forEach((param, value) -> query.setParameter(param, value));
+        params.forEach(query::setParameter);
 
         return query.getResultList();
     }
@@ -182,7 +182,7 @@ public class EventRepositoryImpl extends SimpleJpaRepository<Event, Long> implem
         sb.append(" ORDER by e.eventTime desc");
         TypedQuery<JobEvent> query = entityManager.createQuery(sb.toString(), JobEvent.class);
         params.put("domain", domain);
-        params.forEach((param, value) -> query.setParameter(param, value));
+        params.forEach(query::setParameter);
         query.setMaxResults(maxResults);
         return query.getResultList();
     }
@@ -255,29 +255,19 @@ public class EventRepositoryImpl extends SimpleJpaRepository<Event, Long> implem
     }
 
     @Override
-    public List<JobEvent> getJobEventsByActionAndType(String action, String type){
-        StringBuilder sb = new StringBuilder("SELECT e FROM JobEvent e WHERE ");
-        Map<String, Object> params = new HashMap<>();
-        if (StringUtils.isNotEmpty(action)) {
-            params.put("action", action);
-            sb.append("e.action = :action ");
-        }
-
-        if (StringUtils.isNotEmpty(type)) {
-            params.put("type", type);
-            sb.append("and e.type = :type ");
-        }
-
-        sb.append("ORDER by e.eventTime DESC " );
-        TypedQuery<JobEvent> query = entityManager.createQuery(sb.toString(), JobEvent.class);
-        params.forEach(query::setParameter);
-        return query.getResultList();
+    public List<JobEventSummary> findJobEventSummaries(String domain) {
+        return entityManager.createQuery("SELECT new no.rutebanken.nabu.repository.JobEventSummary(e.correlationId, e.providerId, e.referential, e.action, e.type, MAX(e.eventTime)) " +
+                        "FROM JobEvent e WHERE e.domain=:domain AND e.correlationId IS NOT NULL " +
+                        "GROUP BY e.correlationId, e.providerId, e.referential, e.action, e.type", JobEventSummary.class)
+                .setParameter("domain", domain)
+                .getResultList();
     }
 
     @Override
-    public void deleteAllByPk(List<Long> ids) {
-        this.entityManager.createQuery("delete from JobEvent je where je.pk in :ids")
-                .setParameter("ids", ids)
+    public void deleteByCorrelationIds(String domain, List<String> correlationIds) {
+        this.entityManager.createQuery("delete from JobEvent je where je.domain=:domain and je.correlationId in :correlationIds")
+                .setParameter("domain", domain)
+                .setParameter("correlationIds", correlationIds)
                 .executeUpdate();
     }
 

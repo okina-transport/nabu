@@ -58,4 +58,12 @@ public class NotificationRepositoryImpl extends SimpleJpaRepository<Notification
     public void clear(String domain, Long providerId) {
         this.entityManager.createQuery("delete from Notification n where  n.event in (select je from JobEvent je where je.domain=:domain and je.providerId=:providerId)").setParameter("domain", domain).setParameter("providerId", providerId).executeUpdate();
     }
+
+    @Override
+    public void clearByCorrelationIds(String domain, List<String> correlationIds) {
+        this.entityManager.createQuery("delete from Notification n where n.event in (select je from JobEvent je where je.domain=:domain and je.correlationId in :correlationIds)")
+                .setParameter("domain", domain)
+                .setParameter("correlationIds", correlationIds)
+                .executeUpdate();
+    }
 }
