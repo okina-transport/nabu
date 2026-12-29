@@ -47,8 +47,8 @@ public interface EventRepository extends JpaRepository<Event, Long> {
 
     List<JobEvent> getExports(String exportType, List<Long> providerIds, int maxExportResults) ;
 
-    List<JobEvent> getJobEventsByActionAndType(String action, String type);
+    List<JobEventSummary> findJobEventSummaries(String domain);
 
-    void deleteAllByPk (List<Long> ids);
+    void deleteByCorrelationIds(String domain, List<String> correlationIds);
 
 }

@@ -21,6 +21,7 @@ import no.rutebanken.nabu.domain.event.JobEvent;
 import no.rutebanken.nabu.domain.event.JobState;
 import no.rutebanken.nabu.domain.event.TimeTableAction;
 import no.rutebanken.nabu.repository.EventRepository;
+import no.rutebanken.nabu.repository.JobEventSummary;
 import no.rutebanken.nabu.repository.NotificationRepository;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -30,11 +31,13 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 
 import java.time.Instant;
-import java.time.ZonedDateTime;
-import java.util.ArrayList;
+import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 @Service
@@ -88,69 +91,115 @@ public class EventService {
         eventRepository.clear(domain, providerId);
     }
 
-    public void clearByDaysOrNumberEvents(int keepDays, int keepJobsPerReferential) {
-        Map<String, List<JobEvent>> jobEventsMap = new HashMap<>();
-        jobEventsMap.put(TimeTableAction.FILE_ANALYZE.toString(), eventRepository.getJobEventsByActionAndType(TimeTableAction.FILE_ANALYZE.toString(), null));
-        jobEventsMap.put(TimeTableAction.IMPORT.toString(), eventRepository.getJobEventsByActionAndType(TimeTableAction.IMPORT.toString(), null));
-        jobEventsMap.put(TimeTableAction.VALIDATION_LEVEL_1.toString(), eventRepository.getJobEventsByActionAndType(TimeTableAction.VALIDATION_LEVEL_1.toString(), null));
-        jobEventsMap.put(TimeTableAction.DATASPACE_TRANSFER.toString(), eventRepository.getJobEventsByActionAndType(TimeTableAction.DATASPACE_TRANSFER.toString(), null));
-        jobEventsMap.put(TimeTableAction.VALIDATION_LEVEL_2.toString(), eventRepository.getJobEventsByActionAndType(TimeTableAction.VALIDATION_LEVEL_2.toString(), null));
-        jobEventsMap.put(TimeTableAction.EXPORT.toString(), eventRepository.getJobEventsByActionAndType(TimeTableAction.EXPORT.toString(), "gtfs"));
-        jobEventsMap.put(TimeTableAction.EXPORT + "-neptune",
-                eventRepository.getJobEventsByActionAndType(TimeTableAction.EXPORT.toString(), "neptune"));
-        jobEventsMap.put(TimeTableAction.EXPORT_NETEX.toString(), eventRepository.getJobEventsByActionAndType(TimeTableAction.EXPORT_NETEX.toString(), null));
-        jobEventsMap.put(TH_SM_GENERATION, eventRepository.getJobEventsByActionAndType(TH_SM_GENERATION, null));
-        jobEventsMap.put(TH_SM_INTEGRATION, eventRepository.getJobEventsByActionAndType(TH_SM_INTEGRATION, null));
+    public void clearByDaysOrNumberEvents(int keepDays, int keepJobs) {
+        Instant ageLimit = Instant.now().minus(keepDays, ChronoUnit.DAYS);
+        String domain = JobEvent.JobDomain.TIMETABLE.name();
 
-        List<Long> idsEventToDelete = new ArrayList<>();
-
-        for (List<JobEvent> jobs : jobEventsMap.values()) {
-            getOldJobEvents(jobs, keepDays, keepJobsPerReferential, idsEventToDelete);
+        Map<String, TimetableJob> jobsByCorrelationId = new HashMap<>();
+        for (JobEventSummary summary : eventRepository.findJobEventSummaries(domain)) {
+            jobsByCorrelationId.computeIfAbsent(summary.correlationId(), TimetableJob::new).add(summary);
         }
 
-        logger.info("Found {} events to remove", idsEventToDelete.size());
+        List<String> correlationIdsToDelete = jobsByCorrelationId.values().stream()
+                .collect(Collectors.groupingBy(TimetableJob::retentionKey))
+                .values().stream()
+                .flatMap(jobs -> jobs.stream()
+                        .sorted(Comparator.comparing(TimetableJob::getLastEventTime).reversed())
+                        .skip(keepJobs)
+                        .filter(job -> job.getLastEventTime().isBefore(ageLimit)))
+                .map(TimetableJob::getCorrelationId)
+                .toList();
 
-        if (CollectionUtils.isEmpty(idsEventToDelete)) {
+        logger.info("Found {} jobs to remove out of {}", correlationIdsToDelete.size(), jobsByCorrelationId.size());
+
+        if (CollectionUtils.isEmpty(correlationIdsToDelete)) {
             return;
         }
 
-        var partitions = Lists.partition(idsEventToDelete, MAX_DELETE_BATCH_SIZE);
+        var partitions = Lists.partition(correlationIdsToDelete, MAX_DELETE_BATCH_SIZE);
 
         for (int i = 0; i < partitions.size(); i++) {
-            logger.info("Removing events batch {} / {}", i + 1, partitions.size());
-            eventRepository.deleteAllByPk(partitions.get(i));
+            logger.info("Removing jobs batch {} / {}", i + 1, partitions.size());
+            notificationRepository.clearByCorrelationIds(domain, partitions.get(i));
+            eventRepository.deleteByCorrelationIds(domain, partitions.get(i));
         }
 
-        logger.info("Removed {} events", idsEventToDelete.size());
+        logger.info("Removed {} jobs", correlationIdsToDelete.size());
     }
 
-    private void getOldJobEvents(List<JobEvent> jobs, int keepDays, int keepJobsPerReferential, List<Long> idsEventToDelete) {
-        Map<String, Map<String, List<JobEvent>>> jobsEventMapGrouping = jobs
-                .stream()
-                .filter(jobEvent -> StringUtils.isNotEmpty(jobEvent.getReferential()))
-                .collect(Collectors.groupingBy(JobEvent::getReferential,
-                        Collectors.groupingBy(JobEvent::getCorrelationId)));
+    record RetentionKey(Long providerId, String referential, String kind) {
+    }
 
+    static class TimetableJob {
 
-        for (Map<String, List<JobEvent>> jobsEventMap : jobsEventMapGrouping.values()) {
-            if (jobsEventMap.size() > keepJobsPerReferential) {
-                int numberJobToDeleteGroupingByCorrelationId = jobsEventMap.size() - keepJobsPerReferential;
-                for(List<JobEvent> jobEvents : jobsEventMap.values()){
-                    ZonedDateTime ageLimit = ZonedDateTime.now().minusDays(keepDays);
-                    List<Long> deleteJobsEvent = jobEvents.stream()
-                            .filter(job -> job.getEventTime() != null && job.getEventTime().isBefore(ageLimit.toInstant()))
-                            .map(JobEvent::getPk)
-                            .toList();
+        private static final Set<String> IMPORT_ACTIONS = Set.of(
+                TimeTableAction.FILE_TRANSFER.name(), TimeTableAction.FILE_CLASSIFICATION.name(), TimeTableAction.FILE_ANALYZE.name(),
+                TimeTableAction.IMPORT.name(), "IMPORT_UTTU", "IMPORT_NETEX", "IMPORT_FARES");
 
-                    if (!deleteJobsEvent.isEmpty()) {
-                        idsEventToDelete.addAll(deleteJobsEvent);
-                        numberJobToDeleteGroupingByCorrelationId--;
-                    }
-                    if(numberJobToDeleteGroupingByCorrelationId == 0){
-                        break;
-                    }
-                }
+        private static final Set<String> TH_SM_ACTIONS = Set.of(TH_SM_GENERATION, TH_SM_INTEGRATION);
+
+        private static final String IMPORT_KIND = "IMPORT";
+
+        private static final String VALIDATION_KIND = "VALIDATION";
+
+        private static final String NEPTUNE_TYPE = "neptune";
+
+        private static final String NEPTUNE_EXPORT_KIND = TimeTableAction.EXPORT.name() + "-" + NEPTUNE_TYPE;
+
+        private final String correlationId;
+        private final Set<Long> providerIds = new TreeSet<>();
+        private final Set<String> referentials = new TreeSet<>();
+        private final Set<String> actions = new TreeSet<>();
+        private Instant lastEventTime;
+        private boolean neptuneExport;
+
+        TimetableJob(String correlationId) {
+            this.correlationId = correlationId;
+        }
+
+        void add(JobEventSummary summary) {
+            if (summary.providerId() != null) {
+                providerIds.add(summary.providerId());
             }
+            if (StringUtils.isNotEmpty(summary.referential())) {
+                referentials.add(summary.referential());
+            }
+            if (summary.action() != null) {
+                actions.add(summary.action());
+            }
+            if (TimeTableAction.EXPORT.name().equals(summary.action()) && NEPTUNE_TYPE.equals(summary.type())) {
+                neptuneExport = true;
+            }
+            if (summary.lastEventTime() != null && (lastEventTime == null || summary.lastEventTime().isAfter(lastEventTime))) {
+                lastEventTime = summary.lastEventTime();
+            }
+        }
+
+        String getCorrelationId() {
+            return correlationId;
+        }
+
+        Instant getLastEventTime() {
+            return lastEventTime == null ? Instant.EPOCH : lastEventTime;
+        }
+
+        RetentionKey retentionKey() {
+            Long providerId = providerIds.isEmpty() ? null : providerIds.iterator().next();
+            String referential = providerId != null || referentials.isEmpty() ? null : referentials.iterator().next();
+            return new RetentionKey(providerId, referential, kind());
+        }
+
+        String kind() {
+            if (actions.stream().anyMatch(IMPORT_ACTIONS::contains)) {
+                return IMPORT_KIND;
+            }
+            if (neptuneExport) {
+                return NEPTUNE_EXPORT_KIND;
+            }
+            return actions.stream()
+                    .filter(action -> action.startsWith(TimeTableAction.EXPORT.name()) || TH_SM_ACTIONS.contains(action))
+                    .findFirst()
+                    .orElse(VALIDATION_KIND);
         }
     }
 }

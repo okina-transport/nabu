@@ -39,4 +39,6 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
      * Clear all notifications for events for a given job domain and provider combination.
      */
     void clear(String domain, Long providerId);
+
+    void clearByCorrelationIds(String domain, List<String> correlationIds);
 }
